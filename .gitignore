@@ -1,0 +1,14 @@
+/app
+/node_modules
+/.vite
+/public/build
+/public/hot
+/bootstrap/ssr
+/data
+/storage-app
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

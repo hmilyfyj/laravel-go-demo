@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+node_modules
+public/build
+bootstrap/ssr
+storage/database.sqlite*
+storage/framework/air*
+storage/logs/*.log
+data
+app
+*.log

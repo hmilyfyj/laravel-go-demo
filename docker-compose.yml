@@ -1,0 +1,118 @@
+services:
+    reverb:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: runtime
+            args:
+                VITE_REVERB_APP_KEY: ${REVERB_APP_KEY:-laravel-go-demo-key}
+                VITE_REVERB_HOST: ${VITE_REVERB_HOST:-localhost}
+                VITE_REVERB_PORT: ${VITE_REVERB_PORT:-8080}
+                VITE_REVERB_SCHEME: ${VITE_REVERB_SCHEME:-http}
+                GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+        image: laravel-go-demo:local
+        container_name: laravel-go-demo-reverb
+        restart: 'no'
+        env_file:
+            - ${ENV_FILE:-.env}
+        entrypoint: ['/app/app']
+        command: ['reverb:start']
+        ports:
+            - '${BIND_HOST:-127.0.0.1}:${REVERB_EXTERNAL_PORT:-8080}:8080'
+        mem_limit: 256m
+        cpus: 0.5
+        pids_limit: 128
+
+    ssr:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: ssr
+            args:
+                VITE_REVERB_APP_KEY: ${REVERB_APP_KEY:-laravel-go-demo-key}
+                VITE_REVERB_HOST: ${VITE_REVERB_HOST:-localhost}
+                VITE_REVERB_PORT: ${VITE_REVERB_PORT:-8080}
+                VITE_REVERB_SCHEME: ${VITE_REVERB_SCHEME:-http}
+        image: laravel-go-demo-ssr:local
+        container_name: laravel-go-demo-ssr
+        restart: 'no'
+        environment:
+            TZ: Asia/Shanghai
+            NODE_ENV: production
+        mem_limit: 256m
+        cpus: 0.5
+        pids_limit: 64
+
+    app:
+        build:
+            context: .
+            dockerfile: Dockerfile
+            target: runtime
+            args:
+                VITE_REVERB_APP_KEY: ${REVERB_APP_KEY:-laravel-go-demo-key}
+                VITE_REVERB_HOST: ${VITE_REVERB_HOST:-localhost}
+                VITE_REVERB_PORT: ${VITE_REVERB_PORT:-8080}
+                VITE_REVERB_SCHEME: ${VITE_REVERB_SCHEME:-http}
+                GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+        image: laravel-go-demo:local
+        container_name: laravel-go-demo
+        restart: 'no'
+        env_file:
+            - ${ENV_FILE:-.env}
+        depends_on:
+            - reverb
+            - ssr
+        ports:
+            - '${BIND_HOST:-127.0.0.1}:${APP_PORT:-8000}:8000'
+        volumes:
+            - ./data:/app/data
+            - ./storage-app:/app/storage/app
+        mem_limit: 512m
+        cpus: 1.0
+        pids_limit: 128
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000 && printf \"GET /up HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && head -n 1 <&3 | grep -q 200'",
+                ]
+            interval: 15s
+            timeout: 3s
+            retries: 3
+            start_period: 5s
+
+    worker:
+        image: laravel-go-demo:local
+        container_name: laravel-go-demo-worker
+        restart: 'no'
+        env_file:
+            - ${ENV_FILE:-.env}
+        entrypoint: ['/app/app']
+        command: ['queue:work', '--concurrency=4', '--sleep=1']
+        depends_on:
+            app:
+                condition: service_healthy
+        volumes:
+            - ./data:/app/data
+            - ./storage-app:/app/storage/app
+        mem_limit: 256m
+        cpus: 0.5
+        pids_limit: 128
+
+    scheduler:
+        image: laravel-go-demo:local
+        container_name: laravel-go-demo-scheduler
+        restart: 'no'
+        env_file:
+            - ${ENV_FILE:-.env}
+        entrypoint: ['/app/app']
+        command: ['schedule:work']
+        depends_on:
+            app:
+                condition: service_healthy
+        volumes:
+            - ./data:/app/data
+            - ./storage-app:/app/storage/app
+        mem_limit: 128m
+        cpus: 0.25
+        pids_limit: 64
